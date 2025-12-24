@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rapid Forge: AI Asset Platform (Fixed)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <script src="https://js.paystack.co/v1/inline.js"></script>
+    
+    <style>
+        /* --- Consolidated Styles --- */
+        :root {
+            --neon-cyan: #06b6d4; 
+            --bg-dark: #111827; 
+            --bg-card: #1f2937; 
+            
+            --primary-color: var(--neon-cyan);
+            --secondary-color: #ff4500;
+            --background-color: var(--bg-dark);
+            --surface-color: var(--bg-card);
+            --text-color: #f3f4f6; 
+            --accent-green: #3fb950;
+            --llm-cost: 5; 
+        }
+
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: var(--background-color); 
+            color: var(--text-color);
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .page-view { display: none; }
+        #home-view { display: block; }
+
+        .card { 
+            background-color: var(--surface-color); 
+            border: 1px solid #374151;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: var(--bg-dark); 
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .btn-primary:hover {
+            background-color: #22d3ee; 
+            transform: translateY(-1px);
+        }
+        
+        .tab-button.active {
+            border-bottom: 3px solid var(--primary-color);
+            color: var(--primary-color);
+        }
+
+        #sidebar {
+            width: 300px;
+            z-index: 100;
+            transform: translateX(-300px);
+            transition: transform 0.3s ease-in-out;
+            border-right: 1px solid #374151;
+        }
+        #sidebar.open {
+            transform: translateX(0);
+        }
+        #sidebar-backdrop {
+            z-index: 99;
+        }
+        @media (min-width: 768px) { 
+            #menu-button { display: none; }
+            #sidebar { display: none; }
+            #sidebar-backdrop { display: none; }
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-card); }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        
+        .code-block {
+            background-color: #1a202c; 
+            padding: 1rem;
+            border-radius: 0.5rem;
+            font-family: monospace;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        
+        .bg-secondary {
+            background-color: var(--secondary-color);
+        }
+        .bg-secondary:hover {
+            background-color: #e63900;
+        }
+        .neon-text {
+            color: var(--primary-color);
+            text-shadow: 0 0 5px rgba(6, 182, 212, 0.7);
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black bg-opacity-50 hidden md:hidden" onclick="closeSidebar()"></div>
+
+    <aside id="sidebar" class="fixed top-0 left-0 h-full bg-gray-900 shadow-xl p-6 md:hidden">
+        <h2 class="text-3xl font-extrabold tracking-wider text-cyan-400 mb-6">Menu</h2>
+        <nav class="flex flex-col space-y-4">
+            <div class="pb-4 border-b border-gray-700 mb-2">
+                <button id="mobile-auth-btn" class="w-full text-left py-3 px-4 rounded-lg btn-primary font-bold transition" onclick="openModal('auth-modal'); closeSidebar()">
+                    <i class="fas fa-sign-in-alt mr-2"></i> Sign In
+                </button>
+                <div id="mobile-credits-container" class="mt-2 px-2 hidden">
+                    <span class="text-gray-400 text-sm">Credits:</span>
+                    <span id="mobile-credits-display" class="font-bold neon-text ml-1">0 Cr</span>
+                </div>
+            </div>
+
+            <button class="nav-link text-gray-300 hover:text-cyan-400 text-lg text-left" onclick="navigate('home'); closeSidebar()">
+                <i class="fas fa-home mr-2"></i> Home
+            </button>
+            <button class="nav-link text-gray-300 hover:text-cyan-400 text-lg text-left" onclick="navigate('generate'); closeSidebar()">
+                <i class="fas fa-magic mr-2"></i> Generate
+            </button>
+            <button class="nav-link text-gray-300 hover:text-cyan-400 text-lg text-left" onclick="navigate('assets'); closeSidebar()">
+                <i class="fas fa-box-open mr-2"></i> My Assets
+            </button>
+            <button class="nav-link text-gray-300 hover:text-cyan-400 text-lg text-left" onclick="navigate('templates'); closeSidebar()">
+                <i class="fas fa-clipboard-list mr-2"></i> Templates
+            </button>
+            <button class="nav-link text-gray-300 hover:text-cyan-400 text-lg text-left" onclick="navigate('dashboard'); closeSidebar()">
+                <i class="fas fa-tachometer-alt mr-2"></i> Dashboard
+            </button>
+            <button class="nav-link text-gray-300 hover:text-cyan-400 text-lg text-left" onclick="navigate('settings'); closeSidebar()">
+                <i class="fas fa-cog mr-2"></i> Settings
+            </button>
+        </nav>
+    </aside>
+
+    <header class="bg-gray-900 border-b border-gray-700 sticky top-0 z-50 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+            <div class="flex items-center">
+                <button id="menu-button" class="text-white text-2xl mr-4 md:hidden" onclick="toggleSidebar()">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h1 class="text-3xl font-extrabold tracking-wider text-white cursor-pointer" onclick="navigate('home')">
+                    <i class="fas fa-hammer mr-2 text-cyan-400"></i> Rapid Forge
+                </h1>
+            </div>
+            
+            <nav class="hidden md:flex space-x-4 sm:space-x-6 items-center">
+                <button class="nav-link text-gray-300 hover:text-cyan-400 transition" onclick="navigate('generate')">
+                    <i class="fas fa-magic mr-1"></i> Generate
+                </button>
+                <button class="nav-link text-gray-300 hover:text-cyan-400 transition" onclick="navigate('assets')">
+                    <i class="fas fa-box-open mr-1"></i> My Assets
+                </button>
+                <button class="nav-link text-gray-300 hover:text-cyan-400 transition" onclick="navigate('templates')">
+                    <i class="fas fa-clipboard-list mr-1"></i> Templates
+                </button>
+                <button class="nav-link text-gray-300 hover:text-cyan-400 transition" onclick="navigate('dashboard')">
+                    <i class="fas fa-tachometer-alt mr-1"></i> Dashboard
+                </button>
+                <button class="nav-link text-gray-300 hover:text-cyan-400 transition" onclick="navigate('settings')">
+                    <i class="fas fa-cog mr-1"></i> Settings
+                </button>
+                
+                <div class="flex items-center space-x-4">
+                    <span id="navbar-credits-display" class="text-xl font-bold neon-text hidden"></span>
+                    <button id="auth-control-btn" class="text-sm font-semibold rounded-full py-2 px-6 btn-primary" onclick="openModal('auth-modal')">
+                        Sign In
+                    </button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <section id="home-view" class="page-view">
+            <div class="space-y-12">
+                <div class="text-center">
+                    <h2 class="text-6xl font-black text-cyan-400 mb-4 tracking-tighter">Welcome to Rapid Forge</h2>
+                    <p class="text-xl text-gray-400 max-w-3xl mx-auto mb-8">
+                        Your dedicated platform for generating, organizing, and managing custom digital assets using cutting-edge AI. 
+                        Forge your next masterpiece with precision and speed.
+                    </p>
+                    <button class="btn-primary text-xl font-bold py-3 px-8 rounded-full shadow-lg" onclick="navigate('generate')">
+                        <i class="fas fa-hammer mr-2"></i> Start Forging Now!
+                    </button>
+                </div>
+
+                <div class="grid md:grid-cols-3 gap-8 pt-12">
+                    <div class="card p-6 rounded-xl shadow-2xl text-center transition hover:scale-[1.03] duration-300 ease-in-out hover:ring-2 hover:ring-cyan-500/50">
+                        <i class="fas fa-lightbulb text-5xl text-orange-500 mb-4"></i>
+                        <h3 class="text-2xl font-bold mb-2 text-white">AI Generation</h3>
+                        <p class="text-gray-400">Leverage the Gemini AI to generate code snippets, creative text, technical documentation, and more based on your templates.</p>
+                    </div>
+                    <div class="card p-6 rounded-xl shadow-2xl text-center transition hover:scale-[1.03] duration-300 ease-in-out hover:ring-2 hover:ring-cyan-500/50">
+                        <i class="fas fa-clipboard-list text-5xl text-purple-500 mb-4"></i>
+                        <h3 class="text-2xl font-bold mb-2 text-white">Custom Templates</h3>
+                        <p class="text-gray-400">Save and share your favorite prompts and configurations as templates, making repeat generation fast and consistent.</p>
+                    </div>
+                    <div class="card p-6 rounded-xl shadow-2xl text-center transition hover:scale-[1.03] duration-300 ease-in-out hover:ring-2 hover:ring-cyan-500/50">
+                        <i class="fas fa-box-open text-5xl text-green-500 mb-4"></i>
+                        <h3 class="text-2xl font-bold mb-2 text-white">Asset Management</h3>
+                        <p class="text-gray-400">All your generated assets are securely stored in your personal library for easy access, filtering, and copying.</p>
+                    </div>
+                </div>
+
+                <div class="pt-8">
+                    <h3 class="text-4xl font-bold text-white mb-6 border-b border-gray-700 pb-3">Terms of Use & Fair Usage</h3>
+                    <div class="grid lg:grid-cols-2 gap-8 text-gray-300">
+                        <div>
+                            <h4 class="text-xl font-semibold text-cyan-400 mb-2 flex items-center"><i class="fas fa-scroll mr-2"></i> Content Ownership</h4>
+                            <p class="text-sm">You retain full ownership of all assets generated using your prompts. Rapid Forge acts solely as a creation and storage tool.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-xl font-semibold text-cyan-400 mb-2 flex items-center"><i class="fas fa-handshake mr-2"></i> Usage Agreement</h4>
+                            <p class="text-sm">By using this platform, you agree not to generate content that is illegal, harmful, or infringes upon any intellectual property rights.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-xl font-semibold text-cyan-400 mb-2 flex items-center"><i class="fas fa-credit-card mr-2"></i> Credit System</h4>
+                            <p class="text-sm">Asset generation consumes credits. Standard generation costs <span class="font-bold text-orange-400">5 credits</span>. Credits can be purchased or earned through platform activities.</p>
+                        </div>
+                        <div>
+                            <h4 class="text-xl font-semibold text-cyan-400 mb-2 flex items-center"><i class="fas fa-shield-alt mr-2"></i> Privacy Policy</h4>
+                            <p class="text-sm">We take your privacy seriously. Your prompts and generated assets are kept confidential and are not used to train the underlying AI models.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="generate-view" class="page-view">
+            <h2 class="text-4xl font-bold mb-6 text-white">Generate New Asset</h2>
+            <div class="card p-6 rounded-xl">
+                <form id="generate-form">
+                    <div class="mb-4">
+                        <label for="prompt-input" class="block text-lg font-medium text-gray-300 mb-2">Prompt / Request</label>
+                        <textarea id="prompt-input" rows="5" class="w-full p-3 rounded-lg bg-gray-700 text-white border border-gray-600 focus:ring-cyan-500 focus:border-cyan-500" placeholder="e.g., Generate a Python function for binary search..."></textarea>
+                    </div>
+                    <div class="mb-6">
+                        <label for="asset-type-select" class="block text-lg font-medium text-gray-300 mb-2">Asset Type</label>
+                        <select id="asset-type-select" class="w-full p-3 rounded-lg bg-gray-700 text-white border border-gray-600 focus:ring-cyan-500 focus:border-cyan-500">
+                            <option value="code">Code Snippet</option>
+                            <option value="markdown">Markdown Document</option>
+                            <option value="text">Creative Text/Story</option>
+                            <option value="report">Analysis/Report</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-primary py-3 px-8 rounded-full font-bold text-lg" disabled>
+                        <i class="fas fa-hammer mr-2"></i> Forge Asset (5 Credits)
+                    </button>
+                    <p id="generate-status" class="mt-4 text-sm text-yellow-500 hidden">Please enter a prompt and sign in to generate.</p>
+                </form>
+            </div>
+            <div id="generation-result" class="mt-8 card p-6 rounded-xl hidden">
+                <h3 class="text-2xl font-bold mb-4 text-cyan-400">Generated Asset</h3>
+                <div id="generated-content" class="code-block text-sm"></div>
+                <div class="flex space-x-4 mt-4">
+                    <button class="bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-full" onclick="copyCode(document.getElementById('generated-content').textContent)">
+                        <i class="fas fa-copy mr-1"></i> Copy
+                    </button>
+                    <button class="bg-gray-600 hover:bg-gray-700 text-white py-2 px-4 rounded-full" onclick="saveGeneratedAsset()">
+                        <i class="fas fa-save mr-1"></i> Save to My Assets
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section id="assets-view" class="page-view">
+            <h2 class="text-4xl font-bold mb-6 text-white">My Assets</h2>
+            <div id="asset-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <p id="no-assets-message" class="text-gray-400 col-span-full">You have no saved assets yet. Start generating!</p>
+            </div>
+        </section>
+
+        <section id="templates-view" class="page-view">
+            <h2 class="text-4xl font-bold mb-6 text-white">Asset Templates</h2>
+            
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 border-b border-gray-700 pb-4">
+                <div class="flex space-x-4">
+                    <button class="tab-button active text-lg font-semibold text-gray-400 hover:text-cyan-400 transition pb-2" onclick="filterTemplates('community')">Community</button>
+                    <button class="tab-button text-lg font-semibold text-gray-400 hover:text-cyan-400 transition pb-2" onclick="filterTemplates('personal')">Personal</button>
+                </div>
+                
+                <div class="relative w-full md:w-80">
+                    <input type="text" id="template-search-input" placeholder="Search templates by name or description..."
+                        class="w-full p-2 pl-10 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:ring-cyan-500 focus:border-cyan-500"
+                        oninput="handleTemplateSearch(this.value)">
+                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500"></i>
+                </div>
+            </div>
+
+            <div id="template-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                 <p id="no-templates-message" class="text-gray-400 col-span-full">No templates found.</p>
+            </div>
+        </section>
+
+        <section id="dashboard-view" class="page-view">
+            <h2 class="text-4xl font-bold mb-6 text-white">User Dashboard</h2>
+            
+            <div class="flex flex-col md:flex-row gap-8">
+                
+                <nav id="dashboard-nav" class="card p-6 rounded-xl md:w-64 flex-shrink-0 space-y-6">
+                    
+                    <div>
+                        <h3 class="text-lg font-semibold text-cyan-400 mb-2 border-b border-gray-700 pb-2">
+                            <i class="fas fa-user-circle mr-2"></i> Profile
+                        </h3>
+                        <p class="text-white font-bold mb-1 truncate" id="dashboard-nav-display-name">Guest</p>
+                        <p class="text-xs text-gray-500 break-all" id="dashboard-nav-user-id">N/A</p>
+                    </div>
+
+                    <button class="w-full py-2 px-3 text-left rounded-lg bg-gray-800 hover:bg-cyan-900/50 text-white font-medium transition" 
+                            onclick="navigate('assets')">
+                        <i class="fas fa-box-open mr-2"></i> My Assets (<span id="dashboard-nav-asset-count">0</span>)
+                    </button>
+                    
+                    <div class="pt-2">
+                        <label for="dashboard-search" class="block text-sm font-medium text-gray-300 mb-1">Search Assets</label>
+                        <div class="relative">
+                            <input type="text" id="dashboard-search" placeholder="Search saved assets..."
+                                class="w-full p-2 pr-10 rounded-lg bg-gray-900 border border-gray-700 text-white text-sm focus:ring-cyan-500 focus:border-cyan-500">
+                            <i class="fas fa-search absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                        </div>
+                    </div>
+
+                    <div class="pt-4">
+                        <p class="text-sm font-medium text-gray-300 mb-1">Current Credits: <span id="dashboard-nav-credits" class="font-bold text-green-400">0</span></p>
+                        <button class="w-full py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-semibold transition" 
+                                onclick="openModal('add-credits-modal')">
+                            <i class="fas fa-plus-circle mr-2"></i> Buy Credits
+                        </button>
+                    </div>
+                </nav>
+
+                <div id="add-credits-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-[980] flex justify-center items-center">
+                    <div class="bg-white p-8 rounded-2xl w-full max-w-md mx-4 relative text-gray-800 shadow-2xl overflow-y-auto max-h-[90vh]">
+                        <button class="absolute top-4 right-4 text-gray-400 hover:text-gray-600" onclick="closeModal('add-credits-modal')">
+                            <i class="fas fa-times text-xl"></i>
+                        </button>
+                        
+                        <div class="flex items-center space-x-2 mb-4">
+                            <i class="fas fa-coins text-yellow-500 text-2xl"></i>
+                            <h3 class="text-2xl font-bold">Refill Credits</h3>
+                        </div>
+                        
+                        <p class="text-sm text-gray-600 mb-6">Select a credit package to purchase via Paystack.</p>
+
+                        <form id="premium-payment-form" onsubmit="handlePaystackPayment(event)">
+                            <div class="grid grid-cols-1 gap-3 mb-6">
+                                <label class="relative flex items-center p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-50 transition has-[:checked]:border-cyan-500 has-[:checked]:bg-cyan-50">
+                                    <input type="radio" name="credit-package" value="15" data-cost="5000" class="w-4 h-4 text-cyan-600" checked>
+                                    <div class="ml-3">
+                                        <span class="block font-bold text-gray-900">15 Credits</span>
+                                        <span class="block text-xs text-gray-500">₦5,000.00 NGN</span>
+                                    </div>
+                                </label>
+
+                                <label class="relative flex items-center p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-50 transition has-[:checked]:border-cyan-500 has-[:checked]:bg-cyan-50">
+                                    <input type="radio" name="credit-package" value="45" data-cost="15000" class="w-4 h-4 text-cyan-600">
+                                    <div class="ml-3">
+                                        <span class="block font-bold text-gray-900">45 Credits</span>
+                                        <span class="block text-xs text-gray-500">₦15,000.00 NGN</span>
+                                    </div>
+                                </label>
+
+                                <label class="relative flex items-center p-3 border border-yellow-200 bg-yellow-50 rounded-xl cursor-pointer hover:bg-yellow-100 transition has-[:checked]:border-yellow-500">
+                                    <input type="radio" name="credit-package" value="125" data-cost="40000" class="w-4 h-4 text-yellow-600">
+                                    <div class="ml-3">
+                                        <span class="block font-bold text-gray-900">125 Credits <span class="ml-2 text-[10px] bg-yellow-200 text-yellow-800 px-1 rounded">BEST VALUE</span></span>
+                                        <span class="block text-xs text-gray-500">₦40,000.00 NGN</span>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <button type="submit" class="w-full py-4 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-xl text-lg transition duration-200">
+                                Pay with Paystack
+                            </button>
+                            <p class="text-[10px] text-center text-gray-400 mt-4 uppercase tracking-widest">Secure Encrypted Payment</p>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="flex-1">
+                    <div class="grid md:grid-cols-3 gap-6">
+                        <div class="card p-6 rounded-xl">
+                            <h3 class="text-xl font-semibold text-cyan-400 mb-4 flex items-center"><i class="fas fa-id-card mr-2"></i> Account Details</h3>
+                            <p class="text-lg mb-2"><span class="font-bold">Name:</span> <span id="user-display-name">Guest</span></p>
+                            <p class="text-lg"><span class="font-bold">User ID:</span> <span id="user-id-display" class="text-sm break-all">N/A</span></p>
+                        </div>
+                        
+                        <div class="card p-6 rounded-xl">
+                            <h3 class="text-xl font-semibold text-cyan-400 mb-4 flex items-center"><i class="fas fa-coins mr-2"></i> Total Credits</h3>
+                            <p id="user-credits" class="text-5xl font-extrabold text-green-400 mb-4">0</p>
+                            <button class="bg-purple-600 hover:bg-purple-700 text-white py-2 px-4 rounded-full w-full" onclick="openModal('add-credits-modal')">
+                                <i class="fas fa-plus-circle mr-2"></i> Purchase Credits
+                            </button>
+                        </div>
+
+                        <div class="card p-6 rounded-xl">
+                            <h3 class="text-xl font-semibold text-cyan-400 mb-4 flex items-center"><i class="fas fa-chart-line mr-2"></i> Asset Statistics</h3>
+                            <p class="text-lg mb-2"><span class="font-bold">Total Assets:</span> <span id="total-assets-count">0</span></p>
+                            <p class="text-lg mb-2"><span class="font-bold">Templates Used:</span> <span id="templates-used-count">0</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="settings-view" class="page-view container mx-auto px-4 py-10">
+            <h1 class="text-4xl font-bold mb-4 text-center text-white">User Settings & Preferences</h1>
+            <p class="text-lg text-gray-400 mb-8 text-center max-w-2xl mx-auto">
+                Manage your account and platform preferences here.
+            </p>
+
+            <div class="max-w-3xl mx-auto space-y-8">
+                
+                <div class="bg-surface p-8 rounded-xl shadow-2xl border border-yellow-500 card">
+                    <h2 class="text-2xl font-bold text-white mb-4 border-b border-gray-700 pb-2 flex items-center">
+                        <i class="fas fa-lock mr-2 text-yellow-500"></i> Admin Template Access
+                    </h2>
+                    <form id="admin-password-form">
+                        <p class="text-sm text-gray-400 mb-4">Enter the administrative credentials to gain access to the template submission feature.</p>
+                        <div class="mb-4">
+                            <label for="admin-username" class="block text-lg font-medium text-gray-300 mb-2">Username</label>
+                            <input type="text" id="admin-username" class="w-full p-3 rounded-lg bg-gray-700 text-white border border-gray-600" required>
+                        </div>
+                        <div class="mb-6">
+                            <label for="admin-password" class="block text-lg font-medium text-gray-300 mb-2">Password</label>
+                            <input type="password" id="admin-password" class="w-full p-3 rounded-lg bg-gray-700 text-white border border-gray-600" required>
+                        </div>
+                        <button type="submit" class="w-full py-3 bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg font-semibold transition">
+                            <i class="fas fa-key mr-2"></i> Gain Admin Access
+                        </button>
+                        <p id="admin-login-status" class="mt-4 text-center text-sm hidden"></p>
+                    </form>
+                </div>
+
+                <div id="admin-template-submission-panel" class="hidden">
+                    <h1 class="text-4xl font-black mb-10 text-center neon-text">Application Settings</h1>
+
+                    <div class="max-w-3xl mx-auto bg-surface p-8 rounded-xl shadow-2xl border border-secondary/50 card">
+                        <h2 class="text-2xl font-bold mb-6 text-secondary border-b border-gray-700 pb-2">Template Submission</h2>
+                        <p class="text-gray-400 mb-6">Submit your own high-quality templates to the public Marketplace for others to use.</p>
+
+                        <form id="templateForm" onsubmit="submitNewTemplate(event)">
+                            <div class="mb-4">
+                                <label for="templateName" class="block text-sm font-medium text-gray-300 mb-1">Template Name</label>
+                                <input type="text" id="templateName" required
+                                    class="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-cyan-500 focus:border-cyan-500 transition" 
+                                    placeholder="e.g., Responsive Tailwind Navbar">
+                            </div>
+                            <div class="mb-4">
+                                <label for="templateDescription" class="block text-sm font-medium text-gray-300 mb-1">Description</label>
+                                <textarea id="templateDescription" rows="2" required
+                                    class="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-cyan-500 focus:border-cyan-500 transition" 
+                                    placeholder="A brief summary of what this template generates."></textarea>
+                            </div>
+                            <div class="mb-4">
+                                <label for="templateCategory" class="block text-sm font-medium text-gray-300 mb-1">Category</label>
+                                <select id="templateCategory" required
+                                    class="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-cyan-500 focus:border-cyan-500 transition">
+                                    <option value="Code">Code</option>
+                                    <option value="Content">Content</option>
+                                    <option value="Design">Design</option>
+                                </select>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label for="templatePreview" class="block text-sm font-medium text-gray-300 mb-1">Preview Image (Optional)</label>
+                                <input type="file" id="templatePreview" accept="image/*"
+                                    class="w-full p-2 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:ring-cyan-500 transition"
+                                    onchange="previewImage(event)">
+                                <div id="image-preview-container" class="mt-2 hidden">
+                                    <img id="image-preview-element" src="#" alt="Preview" class="h-32 w-auto rounded border border-gray-500 shadow-md">
+                                </div>
+                            </div>
+
+                            <div class="mb-6">
+                                <label for="templateCode" class="block text-sm font-medium text-gray-300 mb-1">Prompt Base</label>
+                                <textarea id="templateCode" rows="8" required
+                                    class="w-full p-3 font-mono text-sm bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-cyan-500 focus:border-cyan-500 transition" 
+                                    placeholder="// Paste the base prompt or content here..."></textarea>
+                            </div>
+
+                            <button type="submit" id="submitTemplateBtn" class="w-full py-3 bg-secondary text-white rounded-lg text-lg font-extrabold hover:bg-red-600 transition duration-300 forge-button">
+                                Submit Template
+                            </button>
+                            <p id="submissionMessage" class="hidden text-center text-sm mt-3"></p>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="bg-surface p-8 rounded-xl shadow-2xl border border-cyan-500 card">
+                    <h2 class="text-2xl font-bold text-white mb-4 border-b border-gray-700 pb-2">Account Management</h2>
+                    <button class="w-full py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-semibold transition forge-button" onclick="signOutUser()">
+                        <i class="fas fa-sign-out-alt mr-2"></i> Sign Out
+                    </button>
+                </div>
+            </div>
+        </section>
+        
+    </main>
+
+    <div id="global-message-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-[1000] flex justify-center items-start pt-10" onclick="closeModal('global-message-modal')">
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full mx-4" onclick="event.stopPropagation()">
+            <div class="flex items-center space-x-3">
+                <i id="global-message-icon" class="fas fa-check-circle text-2xl text-green-500"></i>
+                <p id="global-message-text" class="text-gray-900 font-medium"></p>
+            </div>
+        </div>
+    </div>
+
+    <div id="auth-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-[990] flex justify-center items-center">
+        <div class="card p-8 rounded-xl w-full max-w-md mx-4 relative">
+            <button class="absolute top-4 right-4 text-gray-500 hover:text-gray-300" onclick="closeModal('auth-modal')">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+            <h3 class="text-2xl font-bold mb-4 text-white text-center">Manage Account</h3>
+
+            <div class="flex border-b border-gray-600 mb-6">
+                <button id="tab-login" class="tab-button w-1/2 py-2 font-semibold active" onclick="showAuthTab('login')">Log In</button>
+                <button id="tab-signup" class="tab-button w-1/2 py-2 font-semibold" onclick="showAuthTab('signup')">Sign Up</button>
+            </div>
+
+            <form id="login-form" class="auth-tab">
+                <input type="email" id="login-email" class="w-full p-3 mb-4 rounded-lg bg-gray-700 text-white border border-gray-600" placeholder="Email" required>
+                <input type="password" id="login-password" class="w-full p-3 mb-4 rounded-lg bg-gray-700 text-white border border-gray-600" placeholder="Password" required>
+                <button type="submit" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-3 rounded-full mb-4">Log In</button>
+                <button type="button" onclick="signInGuest()" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 rounded-full">Continue as Guest</button>
+            </form>
+
+            <form id="signup-form" class="auth-tab hidden">
+                <input type="text" id="signup-name" class="w-full p-3 mb-4 rounded-lg bg-gray-700 text-white border border-gray-600" placeholder="Display Name" required>
+                <input type="email" id="signup-email" class="w-full p-3 mb-4 rounded-lg bg-gray-700 text-white border border-gray-600" placeholder="Email" required>
+                <input type="password" id="signup-password" class="w-full p-3 mb-4 rounded-lg bg-gray-700 text-white border border-gray-600" placeholder="Password (min 6 chars)" required>
+                <button type="submit" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-3 rounded-full">Sign Up</button>
+            </form>
+            <p id="auth-message" class="mt-4 text-center text-sm text-red-500 hidden"></p>
+        </div>
+    </div>
+
+    <div id="asset-detail-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-[980] flex justify-center items-center">
+        <div class="card p-8 rounded-xl w-full max-w-4xl mx-4 relative overflow-y-auto max-h-[90vh]">
+            <button class="absolute top-4 right-4 text-gray-500 hover:text-gray-300" onclick="closeModal('asset-detail-modal')">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+            <h3 id="detail-title" class="text-3xl font-bold mb-4 text-cyan-400"></h3>
+            <p class="text-gray-400 mb-4 text-sm">Created: <span id="detail-date"></span> | Type: <span id="detail-type"></span></p>
+            
+            <div class="mb-6">
+                <h4 class="text-xl font-semibold mb-2">Original Prompt:</h4>
+                <p id="detail-prompt" class="bg-gray-700 p-3 rounded-lg text-gray-300 italic text-sm"></p>
+            </div>
+
+            <h4 class="text-xl font-semibold mb-2">Generated Content:</h4>
+            <div id="detail-content" class="code-block text-base"></div>
+
+            <div class="flex space-x-4 mt-6">
+                <button class="bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-full" onclick="copyCode(document.getElementById('detail-content').textContent)">
+                    <i class="fas fa-copy mr-1"></i> Copy Content
+                </button>
+                <button id="detail-delete-btn" class="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-full" onclick="deleteAsset('dummy')">
+                    <i class="fas fa-trash-alt mr-1"></i> Delete Asset
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="template-detail-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-[980] flex justify-center items-center">
+        <div class="card p-8 rounded-xl w-full max-w-2xl mx-4 relative overflow-y-auto max-h-[90vh]">
+            <button class="absolute top-4 right-4 text-gray-500 hover:text-gray-300" onclick="closeModal('template-detail-modal')">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+            <h3 id="template-detail-name" class="text-3xl font-bold mb-4 text-cyan-400"></h3>
+            <p id="template-detail-user" class="text-gray-400 mb-4 text-sm"></p>
+            
+            <div id="template-detail-image-container" class="mb-6 hidden">
+                <img id="template-detail-image" src="" alt="Template Preview" class="w-full rounded-lg border border-gray-700 shadow-lg">
+            </div>
+
+            <div class="mb-6">
+                <h4 class="text-xl font-semibold mb-2">Description:</h4>
+                <p id="template-detail-description" class="text-gray-300 text-base"></p>
+            </div>
+
+            <h4 class="text-xl font-semibold mb-2">Prompt Base:</h4>
+            <div id="template-detail-prompt" class="code-block text-sm"></div>
+
+            <div class="flex space-x-4 mt-6">
+                <button class="bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-full" onclick="useTemplate()">
+                    <i class="fas fa-magic mr-1"></i> Use Template
+                </button>
+                <button id="template-detail-delete-btn" class="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-full hidden" onclick="deleteTemplate('dummy')">
+                    <i class="fas fa-trash-alt mr-1"></i> Delete
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, addDoc, setDoc, updateDoc, onSnapshot, collection, query, where, getDocs, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        
+        setLogLevel('error'); 
+        
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyBS-Qja3HWOERcXjdUEGeeGeEAtNDRVhq0",
+            authDomain: "rapid-forge-77598.firebaseapp.com",
+            projectId: "rapid-forge-77598",
+            storageBucket: "rapid-forge-77598.firebasestorage.app",
+            messagingSenderId: "1041329337150",
+            appId: "1:1041329337150:web:22a643ab7595bfeb9bb26f",
+            measurementId: "G-PJQGQS6J20"
+        };
+        
+        let app;
+        let auth;
+        let db;
+        let userId = null;
+        let isAuthReady = false;
+        
+        let userProfileState = { 
+            displayName: 'Guest', 
+            credits: 0, 
+            isAdmin: false 
+        };
+
+        let assets = [];
+        let templates = [];
+        let activeTemplate = null;
+        let templateSearchQuery = ""; 
+
+        
+        window.handleTemplateSearch = function(query) {
+            templateSearchQuery = query.toLowerCase();
+            renderTemplates();
+        };
+
+        
+        window.previewImage = function(event) {
+            const reader = new FileReader();
+            const container = document.getElementById('image-preview-container');
+            const preview = document.getElementById('image-preview-element');
+            
+            reader.onload = function() {
+                preview.src = reader.result;
+                container.classList.remove('hidden');
+            }
+            
+            if (event.target.files[0]) {
+                reader.readAsDataURL(event.target.files[0]);
+            }
+        };
+
+        async function getBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        async function initFirebase() {
+            try {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                onAuthStateChanged(auth, onAuthChangeHandler);
+
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+                showGlobalMessage(`Initialization failed: ${formatFirebaseError(error.code)}`, true);
+            }
+        }
+
+        function onAuthChangeHandler(user) {
+            isAuthReady = true;
+            if (user) {
+                userId = user.uid;
+                userProfileState.displayName = user.displayName || `User_${user.uid.substring(0, 4)}`;
+                renderAuthControls(user);
+                listenToUserProfile();
+                listenToAssets();
+                listenToTemplates();
+                updateGenerateButton();
+                updateAdminUI(); 
+            } else {
+                userId = null;
+                userProfileState = { displayName: 'Guest', credits: 0, isAdmin: false };
+                renderAuthControls(null);
+                assets = [];
+                templates = [];
+                renderAssets();
+                renderTemplates();
+                updateGenerateButton();
+                updateAdminUI(); 
+            }
+        }
+
+        function getUserDataPath(collectionName) {
+            return `users/${userId}/${collectionName}`;
+        }
+        function getPublicDataPath(collectionName) {
+            return `public/data/${collectionName}`;
+        }
+        
+        function formatFirebaseError(code) {
+            if (!code) return "An unknown error occurred.";
+            return code.replace('auth/', '').split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+        }
+
+        function listenToUserProfile() {
+            if (!isAuthReady || !userId) return;
+
+            const userDocRef = doc(db, "users", userId);
+            onSnapshot(userDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    userProfileState = {
+                        ...userProfileState,
+                        ...data,
+                        displayName: data.displayName || userProfileState.displayName,
+                        credits: data.credits !== undefined ? data.credits : 0,
+                        isAdmin: !!data.isAdmin 
+                    };
+                } else {
+                    setDoc(userDocRef, { 
+                        displayName: auth.currentUser.displayName || `User_${userId.substring(0, 4)}`,
+                        credits: 10, 
+                        isAdmin: false,
+                        createdAt: serverTimestamp()
+                    });
+                }
+                updateDashboardUI();
+                renderAuthControls(auth.currentUser);
+                updateGenerateButton();
+                updateAdminUI(); 
+            }, (error) => {
+                console.error("Error listening to user profile:", error);
+            });
+        }
+        
+        function listenToAssets() {
+            if (!isAuthReady || !userId) return;
+            const q = query(collection(db, getUserDataPath('assets')));
+
+            onSnapshot(q, (snapshot) => {
+                assets = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                assets.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)); 
+                renderAssets();
+                updateDashboardUI();
+            }, (error) => {
+                console.error("Error listening to assets:", error);
+            });
+        }
+
+        function listenToTemplates() {
+            if (!isAuthReady || !userId) return;
+            
+            const publicQ = query(collection(db, getPublicDataPath('templates')));
+            const personalQ = query(collection(db, getUserDataPath('templates')));
+
+            onSnapshot(publicQ, (snapshot) => {
+                const publicTemplates = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data(), isCommunity: true }));
+                const personalTemplates = templates.filter(t => !t.isCommunity && t.userId === userId);
+                templates = [...publicTemplates, ...personalTemplates.filter(pt => !publicTemplates.some(t => t.id === pt.id))];
+                templates.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                renderTemplates();
+            }, (error) => {
+                console.error("Error listening to public templates:", error);
+            });
+
+            onSnapshot(personalQ, (snapshot) => {
+                const newPersonalTemplates = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data(), isCommunity: false }));
+                const publicTemplates = templates.filter(t => t.isCommunity);
+                templates = [
+                    ...publicTemplates, 
+                    ...newPersonalTemplates
+                ].filter((t, index, self) => 
+                    index === self.findIndex((s) => s.id === t.id)
+                );
+                templates.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                renderTemplates();
+            }, (error) => {
+                console.error("Error listening to personal templates:", error);
+            });
+        }
+        
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+        }
+
+        function closeSidebar() {
+            document.getElementById('sidebar').classList.remove('open');
+            document.getElementById('sidebar-backdrop').classList.add('hidden');
+        }
+        
+        function navigate(viewId) {
+            document.querySelectorAll('.page-view').forEach(view => {
+                view.style.display = 'none';
+            });
+            const targetId = viewId.endsWith('-view') ? viewId : viewId + '-view';
+            const targetView = document.getElementById(targetId); 
+            
+            if (targetView) {
+                targetView.style.display = 'block';
+                window.scrollTo(0, 0); 
+                history.pushState(null, null, `#${viewId}`);
+
+                if (viewId === 'dashboard') updateDashboardUI();
+                if (viewId === 'assets') renderAssets();
+                if (viewId === 'templates') renderTemplates();
+                if (viewId === 'generate') updateGenerateButton();
+
+            } else if (viewId === 'home') {
+                 document.getElementById('home-view').style.display = 'block';
+                 history.pushState(null, null, `#home`);
+                 window.scrollTo(0, 0);
+            }
+            closeSidebar();
+        }
+
+        function handleHashChange() {
+            const hash = window.location.hash.substring(1) || 'home';
+            navigate(hash);
+        }
+
+        function updateGenerateButton() {
+            const btn = document.querySelector('#generate-form button[type="submit"]');
+            const statusEl = document.getElementById('generate-status');
+            if (!btn || !statusEl) return;
+
+            if (!userId) {
+                btn.disabled = true;
+                btn.textContent = "Sign In to Forge";
+                statusEl.textContent = "Please sign in to generate assets.";
+                statusEl.classList.remove('hidden');
+                statusEl.classList.add('text-yellow-500');
+            } else if (userProfileState.credits < 5) {
+                btn.disabled = true;
+                btn.textContent = "Not Enough Credits (5 Cr Required)";
+                statusEl.textContent = `You only have ${userProfileState.credits} credits.`;
+                statusEl.classList.remove('hidden');
+                statusEl.classList.add('text-red-500');
+            } else {
+                btn.disabled = false;
+                btn.textContent = "Forge Asset (5 Credits)";
+                statusEl.classList.add('hidden');
+            }
+        }
+
+        function updateAdminUI() {
+            const submissionPanel = document.getElementById('admin-template-submission-panel');
+            if (submissionPanel) {
+                if (userProfileState.isAdmin) {
+                    submissionPanel.classList.remove('hidden');
+                } else {
+                    submissionPanel.classList.add('hidden');
+                }
+            }
+        }
+
+        function renderAuthControls(user) {
+            const btn = document.getElementById('auth-control-btn');
+            const mobileBtn = document.getElementById('mobile-auth-btn');
+            const creditsDisplay = document.getElementById('navbar-credits-display');
+            const mobileCreditsContainer = document.getElementById('mobile-credits-container');
+            const mobileCreditsDisplay = document.getElementById('mobile-credits-display');
+
+            if (user) {
+                const adminLabel = userProfileState.isAdmin ? ' (Admin)' : '';
+                btn.textContent = `Sign Out${adminLabel}`;
+                btn.onclick = signOutUser;
+                btn.classList.replace('btn-primary', 'bg-red-600');
+                btn.classList.add('hover:bg-red-700', 'text-white');
+                mobileBtn.innerHTML = `<i class="fas fa-sign-out-alt mr-2"></i> Sign Out${adminLabel}`;
+                mobileBtn.onclick = () => { signOutUser(); closeSidebar(); };
+                mobileBtn.classList.replace('btn-primary', 'bg-red-600');
+                mobileBtn.classList.add('hover:bg-red-700', 'text-white');
+                if (creditsDisplay) {
+                    creditsDisplay.textContent = `${userProfileState.credits.toLocaleString()} Cr`;
+                    creditsDisplay.classList.remove('hidden');
+                }
+                if (mobileCreditsContainer) {
+                    mobileCreditsDisplay.textContent = `${userProfileState.credits.toLocaleString()} Cr`;
+                    mobileCreditsContainer.classList.remove('hidden');
+                }
+            } else {
+                btn.textContent = 'Sign In';
+                btn.onclick = () => openModal('auth-modal');
+                btn.classList.replace('bg-red-600', 'btn-primary');
+                btn.classList.remove('hover:bg-red-700', 'text-white');
+                mobileBtn.innerHTML = `<i class="fas fa-sign-in-alt mr-2"></i> Sign In`;
+                mobileBtn.onclick = () => { openModal('auth-modal'); closeSidebar(); };
+                mobileBtn.classList.replace('bg-red-600', 'btn-primary');
+                mobileBtn.classList.remove('hover:bg-red-700', 'text-white');
+                if (creditsDisplay) creditsDisplay.classList.add('hidden');
+                if (mobileCreditsContainer) mobileCreditsContainer.classList.add('hidden');
+            }
+        }
+
+        function updateDashboardUI() {
+            const nameEl = document.getElementById('user-display-name');
+            const idEl = document.getElementById('user-id-display');
+            const creditsEl = document.getElementById('user-credits');
+            const assetsCountEl = document.getElementById('total-assets-count');
+            const navNameEl = document.getElementById('dashboard-nav-display-name');
+            const navIdEl = document.getElementById('dashboard-nav-user-id');
+            const navCreditsEl = document.getElementById('dashboard-nav-credits');
+            const navAssetsCountEl = document.getElementById('dashboard-nav-asset-count');
+            if (nameEl) nameEl.textContent = userProfileState.displayName;
+            if (idEl) idEl.textContent = userId || 'N/A';
+            if (creditsEl) creditsEl.textContent = userProfileState.credits.toLocaleString();
+            if (assetsCountEl) assetsCountEl.textContent = assets.length;
+            if (navNameEl) navNameEl.textContent = userProfileState.displayName;
+            if (navIdEl) navIdEl.textContent = userId || 'N/A';
+            if (navCreditsEl) navCreditsEl.textContent = userProfileState.credits.toLocaleString();
+            if (navAssetsCountEl) navAssetsCountEl.textContent = assets.length;
+        }
+
+        function renderAssets() {
+            const list = document.getElementById('asset-list');
+            const noAssets = document.getElementById('no-assets-message');
+            list.innerHTML = '';
+            if (assets.length === 0) {
+                noAssets.style.display = 'block';
+                return;
+            }
+            noAssets.style.display = 'none';
+            assets.forEach(asset => {
+                const date = asset.createdAt?.toDate ? asset.createdAt.toDate().toLocaleDateString() : 'N/A';
+                const card = `
+                    <div class="card p-4 rounded-xl shadow-lg hover:ring-2 hover:ring-cyan-500 transition cursor-pointer" onclick="showAssetDetail('${asset.id}')">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-semibold text-gray-400 uppercase">${asset.type}</span>
+                            <span class="text-xs text-gray-500">${date}</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-white mb-1 truncate">${asset.title}</h3>
+                        <p class="text-sm text-gray-400 line-clamp-2">${asset.prompt}</p>
+                    </div>
+                `;
+                list.insertAdjacentHTML('beforeend', card);
+            });
+        }
+        
+        let currentTemplateFilter = 'community';
+        function filterTemplates(filterType) {
+            currentTemplateFilter = filterType;
+            document.querySelectorAll('#templates-view .tab-button').forEach(btn => btn.classList.remove('active'));
+            document.querySelector(`#templates-view .tab-button:nth-child(${filterType === 'community' ? 1 : 2})`)?.classList.add('active');
+            renderTemplates();
+        }
+
+        function renderTemplates() {
+            const list = document.getElementById('template-list');
+            const noTemplates = document.getElementById('no-templates-message');
+            list.innerHTML = '';
+
+            const filteredTemplates = templates.filter(t => {
+                const matchesTab = currentTemplateFilter === 'community' ? t.isCommunity : !t.isCommunity;
+                const matchesSearch = t.name.toLowerCase().includes(templateSearchQuery) || 
+                                      t.description.toLowerCase().includes(templateSearchQuery);
+                return matchesTab && matchesSearch;
+            });
+
+            if (filteredTemplates.length === 0) {
+                noTemplates.style.display = 'block';
+                noTemplates.textContent = templateSearchQuery ? "No templates match your search." : "No templates found.";
+                return;
+            }
+            noTemplates.style.display = 'none';
+
+            filteredTemplates.forEach(template => {
+                const isOwner = template.userId === userId && !template.isCommunity;
+                const previewImgHtml = template.previewImage 
+                    ? `<img src="${template.previewImage}" class="w-full h-32 object-cover rounded-lg mb-3 border border-gray-700">` 
+                    : `<div class="w-full h-32 bg-gray-800 flex items-center justify-center rounded-lg mb-3 border border-gray-700 text-gray-600"><i class="fas fa-image text-3xl"></i></div>`;
+
+                const card = `
+                    <div class="card p-4 rounded-xl shadow-lg hover:ring-2 hover:ring-purple-500 transition cursor-pointer" onclick="showTemplateDetail('${template.id}')">
+                        ${previewImgHtml}
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${template.isCommunity ? 'bg-cyan-900 text-cyan-300' : 'bg-purple-900 text-purple-300'}">${template.isCommunity ? 'Community' : 'Personal'}</span>
+                            ${isOwner ? '<span class="text-xs text-red-400"><i class="fas fa-crown mr-1"></i>Owner</span>' : ''}
+                        </div>
+                        <h3 class="text-lg font-bold text-white mb-1 truncate">${template.name}</h3>
+                        <p class="text-sm text-gray-400 line-clamp-2">${template.description}</p>
+                    </div>
+                `;
+                list.insertAdjacentHTML('beforeend', card);
+            });
+        }
+
+        function openModal(modalId) { document.getElementById(modalId)?.classList.remove('hidden'); }
+        function closeModal(modalId) { document.getElementById(modalId)?.classList.add('hidden'); }
+
+        function showGlobalMessage(message, isError = false) {
+            const modal = document.getElementById('global-message-modal');
+            const text = document.getElementById('global-message-text');
+            const icon = document.getElementById('global-message-icon');
+            text.textContent = message;
+            if (isError) {
+                icon.className = "fas fa-exclamation-triangle text-2xl text-red-500";
+                icon.parentElement.parentElement.classList.remove('bg-white');
+                icon.parentElement.parentElement.classList.add('bg-red-100');
+                text.classList.add('text-red-900');
+            } else {
+                icon.className = "fas fa-check-circle text-2xl text-green-500";
+                icon.parentElement.parentElement.classList.remove('bg-red-100');
+                icon.parentElement.parentElement.classList.add('bg-white');
+                text.classList.remove('text-red-900');
+                text.classList.add('text-gray-900');
+            }
+            openModal('global-message-modal');
+            setTimeout(() => { closeModal('global-message-modal'); }, 3000);
+        }
+        
+        function copyCode(content) {
+            const tempInput = document.createElement('textarea');
+            tempInput.value = content;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showGlobalMessage('Content copied to clipboard!', false);
+            } catch (err) {
+                showGlobalMessage('Failed to copy content.', true);
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        function showAuthTab(tabName) {
+            document.querySelectorAll('.auth-tab').forEach(form => form.classList.add('hidden'));
+            document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`${tabName}-form`).classList.remove('hidden');
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            document.getElementById('auth-message').classList.add('hidden');
+        }
+        
+        function updateAuthMessage(message, isError = false) {
+            const msgEl = document.getElementById('auth-message');
+            msgEl.textContent = message;
+            msgEl.classList.remove('hidden', isError ? 'text-green-500' : 'text-red-500');
+            msgEl.classList.add(isError ? 'text-red-500' : 'text-green-500');
+        }
+
+        async function handleSignup(e) {
+            e.preventDefault();
+            const name = document.getElementById('signup-name').value;
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                await updateProfile(userCredential.user, { displayName: name });
+                
+                await setDoc(doc(db, "users", userCredential.user.uid), {
+                    displayName: name,
+                    credits: 10,
+                    createdAt: serverTimestamp()
+                });
+
+                showGlobalMessage('Account created and logged in successfully!', false);
+                closeModal('auth-modal');
+            } catch (error) {
+                updateAuthMessage('Sign-up failed: ' + formatFirebaseError(error.code), true);
+            }
+        }
+        
+        async function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                showGlobalMessage('Logged in successfully!', false);
+                closeModal('auth-modal');
+            } catch (error) {
+                updateAuthMessage('Login failed: ' + formatFirebaseError(error.code), true);
+            }
+        }
+
+        async function signInGuest() {
+             try {
+                await signInAnonymously(auth);
+                showGlobalMessage('Continuing as Guest.', false);
+                closeModal('auth-modal');
+            } catch (error) {
+                updateAuthMessage('Guest sign-in failed: ' + formatFirebaseError(error.code), true);
+            }
+        }
+
+        async function signOutUser() {
+            try {
+                await signOut(auth);
+                showGlobalMessage('Signed out successfully.', false);
+                navigate('home');
+            } catch (error) {
+                showGlobalMessage('Sign out failed.', true);
+            }
+        }
+
+        function checkSettingsPassword(e) {
+            e.preventDefault();
+            const usernameInput = document.getElementById('admin-username').value;
+            const passwordInput = document.getElementById('admin-password').value;
+            const statusEl = document.getElementById('admin-login-status');
+            const REQUIRED_USERNAME = 'Admin';
+            const REQUIRED_PASSWORD = 'qpwoeiruty';
+            statusEl.classList.add('hidden'); 
+            statusEl.classList.remove('text-red-500', 'text-green-500'); 
+            if (usernameInput === REQUIRED_USERNAME && passwordInput === REQUIRED_PASSWORD) {
+                userProfileState.isAdmin = true;
+                statusEl.textContent = 'Admin access granted!';
+                statusEl.classList.add('text-green-500');
+                statusEl.classList.remove('hidden');
+                updateAdminUI();
+                renderAuthControls(auth.currentUser); 
+                document.getElementById('admin-username').value = '';
+                document.getElementById('admin-password').value = '';
+            } else {
+                userProfileState.isAdmin = false;
+                statusEl.textContent = 'Invalid Username or Password.';
+                statusEl.classList.add('text-red-500');
+                statusEl.classList.remove('hidden');
+                updateAdminUI(); 
+            }
+        }
+        
+        async function generateAsset(e) {
+            e.preventDefault();
+            if (userProfileState.credits < 5) {
+                showGlobalMessage('Not enough credits.', true);
+                return;
+            }
+            const prompt = document.getElementById('prompt-input').value.trim();
+            const type = document.getElementById('asset-type-select').value;
+            if (!prompt) {
+                showGlobalMessage('Please enter a prompt.', true);
+                return;
+            }
+            document.getElementById('generate-status').textContent = 'Forging asset...';
+            document.getElementById('generate-status').classList.remove('hidden');
+            document.querySelector('#generate-form button[type="submit"]').disabled = true;
+            
+            try {
+                await updateDoc(doc(db, "users", userId), {
+                    credits: userProfileState.credits - 5
+                });
+                
+                await new Promise(resolve => setTimeout(resolve, 1500)); 
+                const mockContent = `// Generated Code\nconsole.log("${prompt}");`;
+                document.getElementById('generated-content').textContent = mockContent;
+                document.getElementById('generation-result').classList.remove('hidden');
+                document.getElementById('generate-status').classList.add('hidden');
+                document.querySelector('#generate-form button[type="submit"]').disabled = false;
+                window.lastGeneratedAsset = { title: prompt.substring(0, 50), prompt: prompt, type: type, content: mockContent };
+                showGlobalMessage('Asset forged successfully!', false);
+            } catch (error) {
+                showGlobalMessage('Asset generation failed.', true);
+                document.querySelector('#generate-form button[type="submit"]').disabled = false;
+                document.getElementById('generate-status').classList.add('hidden');
+            }
+            updateGenerateButton(); 
+        }
+        
+        async function saveGeneratedAsset() {
+            const asset = window.lastGeneratedAsset;
+            if (!asset) return;
+            try {
+                await addDoc(collection(db, getUserDataPath('assets')), { ...asset, userId: userId, createdAt: serverTimestamp() });
+                delete window.lastGeneratedAsset;
+                document.getElementById('generation-result').classList.add('hidden');
+                showGlobalMessage('Asset saved!', false);
+                navigate('assets');
+            } catch (error) {
+                showGlobalMessage('Failed to save asset.', true);
+            }
+        }
+        
+        function showAssetDetail(assetId) {
+            const asset = assets.find(a => a.id === assetId);
+            if (!asset) return;
+            document.getElementById('detail-title').textContent = asset.title;
+            document.getElementById('detail-type').textContent = asset.type.toUpperCase();
+            document.getElementById('detail-prompt').textContent = asset.prompt;
+            document.getElementById('detail-content').textContent = asset.content;
+            document.getElementById('detail-date').textContent = asset.createdAt?.toDate ? asset.createdAt.toDate().toLocaleString() : 'N/A';
+            const deleteBtn = document.getElementById('detail-delete-btn');
+            deleteBtn.onclick = () => deleteAsset(asset.id);
+            openModal('asset-detail-modal');
+        }
+        
+        async function deleteAsset(assetId) {
+            try {
+                await deleteDoc(doc(db, getUserDataPath('assets'), assetId));
+                closeModal('asset-detail-modal');
+                showGlobalMessage('Asset deleted.', false); 
+            } catch (error) {
+                showGlobalMessage('Failed to delete asset.', true);
+            }
+        }
+
+        async function addCredits(amount) {
+            try {
+                const userDocRef = doc(db, "users", userId);
+                await updateDoc(userDocRef, { credits: (userProfileState.credits || 0) + amount });
+                showGlobalMessage(`Added ${amount} credits!`, false);
+                closeModal('add-credits-modal');
+            } catch (error) {
+                showGlobalMessage('Failed to add credits.', true);
+            }
+        }
+
+        function showTemplateDetail(templateId) {
+            const template = templates.find(t => t.id === templateId);
+            if (!template) return;
+            activeTemplate = template;
+            document.getElementById('template-detail-name').textContent = template.name;
+            document.getElementById('template-detail-user').textContent = `Submitted by: ${template.displayName || 'Anonymous'}`;
+            document.getElementById('template-detail-description').textContent = template.description;
+            document.getElementById('template-detail-prompt').textContent = template.prompt;
+            const imgContainer = document.getElementById('template-detail-image-container');
+            const imgElement = document.getElementById('template-detail-image');
+            if (template.previewImage) {
+                imgElement.src = template.previewImage;
+                imgContainer.classList.remove('hidden');
+            } else { imgContainer.classList.add('hidden'); }
+            const isOwner = template.userId === userId && !template.isCommunity;
+            const canDelete = isOwner || (template.isCommunity && userProfileState.isAdmin);
+            const deleteBtn = document.getElementById('template-detail-delete-btn');
+            if (canDelete) {
+                deleteBtn.classList.remove('hidden');
+                deleteBtn.onclick = () => deleteTemplate(template.id, template.isCommunity ? 'community' : 'personal');
+            } else { deleteBtn.classList.add('hidden'); }
+            openModal('template-detail-modal');
+        }
+        
+        function useTemplate() {
+            if (!activeTemplate) return;
+            closeModal('template-detail-modal');
+            navigate('generate');
+            document.getElementById('prompt-input').value = activeTemplate.prompt;
+            document.getElementById('prompt-input').focus();
+            showGlobalMessage(`Template loaded.`, false);
+            activeTemplate = null; 
+        }
+
+        async function submitNewTemplate(e) {
+            e.preventDefault();
+            const name = document.getElementById('templateName').value.trim();
+            const description = document.getElementById('templateDescription').value.trim();
+            const category = document.getElementById('templateCategory').value.trim();
+            const prompt = document.getElementById('templateCode').value.trim(); 
+            const imageFile = document.getElementById('templatePreview').files[0];
+            let previewImageUrl = imageFile ? await getBase64(imageFile) : null;
+            try {
+                await addDoc(collection(db, getPublicDataPath('templates')), { 
+                    name, description, category, prompt, previewImage: previewImageUrl,
+                    userId: userId, displayName: userProfileState.displayName, createdAt: serverTimestamp()
+                });
+                showGlobalMessage('Template submitted!', false);
+                document.getElementById('templateForm').reset();
+                document.getElementById('image-preview-container').classList.add('hidden');
+                navigate('templates');
+            } catch (error) {
+                showGlobalMessage('Failed to submit template.', true);
+            }
+        }
+
+        async function deleteTemplate(templateId, type) {
+             try {
+                const path = type === 'community' ? getPublicDataPath('templates') : getUserDataPath('templates');
+                await deleteDoc(doc(db, path, templateId));
+                closeModal('template-detail-modal');
+                showGlobalMessage('Template deleted.', false);
+            } catch (error) {
+                showGlobalMessage('Failed to delete template.', true);
+            }
+        }
+
+        window.handlePaystackPayment = (e) => {
+            e.preventDefault();
+            
+            // 1. Find the selected radio button from your "credit-package" group
+            const selectedPackage = document.querySelector('input[name="credit-package"]:checked');
+            
+            if (!selectedPackage) {
+                showGlobalMessage("Please select a credit package.", true);
+                return;
+            }
+
+            // 2. Extract values from the HTML attributes you defined
+            const amountInNaira = parseFloat(selectedPackage.getAttribute('data-cost'));
+            const creditsToGrant = parseInt(selectedPackage.value);
+            const user = auth.currentUser;
+
+            if (!user || user.isAnonymous) {
+                showGlobalMessage("Please sign in with an email account to purchase credits.", true);
+                return;
+            }
+
+            const handler = PaystackPop.setup({
+                key: 'pk_test_0347a3fb740bf8f2fc0caa0028cd85c2e0cc855e', 
+                email: user.email,
+                amount: amountInNaira * 100, // Paystack requires amount in KOBO (Naira * 100)
+                currency: 'NGN',
+                callback: async function(response) {
+                    try {
+                        // Update the user's credits in Firestore
+                        const userRef = doc(db, "users", user.uid);
+                        const newTotalCredits = (userProfileState.credits || 0) + creditsToGrant;
+                        
+                        await updateDoc(userRef, { credits: newTotalCredits });
+                        
+                        // Record the transaction
+                        await addDoc(collection(db, "transactions"), {
+                            userId: user.uid,
+                            reference: response.reference,
+                            amount: amountInNaira,
+                            creditsAdded: creditsToGrant,
+                            status: 'success',
+                            timestamp: serverTimestamp()
+                        });
+
+                        showGlobalMessage(`Success! ${creditsToGrant} credits added to your account.`, false);
+                        closeModal('add-credits-modal');
+                    } catch (error) {
+                        console.error("Payment sync error:", error);
+                        showGlobalMessage("Payment successful, but credit update failed. Please contact support.", true);
+                    }
+                },
+                onClose: function() {
+                    showGlobalMessage("Payment window closed.", true);
+                }
+            });
+            
+            handler.openIframe();
+        };
+
+
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            await initFirebase();
+            handleHashChange();
+            if (!window.location.hash) navigate('home');
+        });
+
+        window.addEventListener('hashchange', handleHashChange);
+        document.getElementById('generate-form').addEventListener('submit', generateAsset);
+        document.getElementById('templateForm').addEventListener('submit', submitNewTemplate);
+        document.getElementById('login-form').addEventListener('submit', handleLogin);
+        document.getElementById('signup-form').addEventListener('submit', handleSignup);
+        document.getElementById('admin-password-form').addEventListener('submit', checkSettingsPassword);
+        document.getElementById('premium-payment-form').addEventListener('submit', handlePaystackPayment);
+
+        window.signOutUser = signOutUser;
+        window.navigate = navigate;
+        window.toggleSidebar = toggleSidebar;
+        window.closeSidebar = closeSidebar;
+        window.generateAsset = generateAsset;
+        window.addCredits = addCredits;
+        window.showAssetDetail = showAssetDetail;
+        window.copyCode = copyCode;
+        window.filterTemplates = filterTemplates;
+        window.showTemplateDetail = showTemplateDetail;
+        window.submitNewTemplate = submitNewTemplate;
+        window.openModal = openModal;
+        window.closeModal = closeModal;
+        window.deleteAsset = deleteAsset;
+        window.deleteTemplate = deleteTemplate;
+        window.useTemplate = useTemplate;
+        window.checkSettingsPassword = checkSettingsPassword;
+        window.saveGeneratedAsset = saveGeneratedAsset;
+        window.showAuthTab = showAuthTab;
+        window.handleSignup = handleSignup;
+        window.handleLogin = handleLogin;
+        window.signInGuest = signInGuest;
+        window.handlePaystackPayment = handlePaystackPayment;
+
+    </script>
+</body>
+</html>
